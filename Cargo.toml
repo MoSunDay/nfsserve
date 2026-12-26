@@ -4,7 +4,6 @@ version = "0.11.0"
 edition = "2021"
 authors = ["Rajat Arya <rajat@huggingface.co>", "Assaf Vayner <assaf@huggingface.co>"]
 description = "A Rust NFS Server implementation"
-homepage = "https://github.com/huggingface/nfsserve"
 repository = "https://github.com/huggingface/nfsserve"
 readme = "README.md"
 keywords = ["nfs"]
@@ -21,19 +20,18 @@ doctest = false
 byteorder = "1.4"
 num-traits = "0.2"
 num-derive = "0.4"
-tokio = { version = "1", features = ["net", "io-util", "sync", "fs", "rt", "macros"], default-features = false }
+tokio = { version = "1", features = ["net", "io-util", "sync", "fs", "rt", "macros", "time"], default-features = false }
 tracing = "0.1.31"
 anyhow = "1"
 async-trait = "0.1.9"
 filetime = "0.2"
 
-# demo
-tracing-subscriber = { version = "0.3", features = ["tracing-log"], optional = true }
-intaglio = { version = "1.6", optional = true }
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 [features]
 strict = []
-demo = ["tracing-subscriber", "tokio/rt-multi-thread", "intaglio"]
+demo = ["tokio/rt-multi-thread"]
 
 
 [[example]]
@@ -45,3 +43,17 @@ path = "examples/demo.rs"
 name = "mirrorfs"
 required-features = ["demo"]
 path = "examples/mirrorfs.rs"
+
+[[example]]
+name = "nfs_bench"
+required-features = ["demo"]
+path = "examples/nfs_bench.rs"
+
+[dev-dependencies]
+tracing-subscriber = { version = "0.3", features = ["tracing-log"] }
+tokio = { version = "1", features = ["time", "rt-multi-thread"] }
+
+[[example]]
+name = "nfs_bench_v2"
+required-features = ["demo"]
+path = "examples/nfs_bench_v2.rs"

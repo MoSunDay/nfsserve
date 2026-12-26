@@ -277,7 +277,46 @@ pub struct fattr3 {
     pub mtime: nfstime3,
     pub ctime: nfstime3,
 }
-xdr_struct!(fattr3, ftype, mode, nlink, uid, gid, size, used, rdev, fsid, fileid, atime, mtime, ctime);
+impl XDR for fattr3 {
+    #[inline]
+    fn serialize<R: Write>(&self, dest: &mut R) -> std::io::Result<()> {
+        let mut buf = [0u8; 84];
+        buf[0..4].copy_from_slice(&(self.ftype as u32).to_be_bytes());
+        buf[4..8].copy_from_slice(&self.mode.to_be_bytes());
+        buf[8..12].copy_from_slice(&self.nlink.to_be_bytes());
+        buf[12..16].copy_from_slice(&self.uid.to_be_bytes());
+        buf[16..20].copy_from_slice(&self.gid.to_be_bytes());
+        buf[20..28].copy_from_slice(&self.size.to_be_bytes());
+        buf[28..36].copy_from_slice(&self.used.to_be_bytes());
+        buf[36..40].copy_from_slice(&self.rdev.specdata1.to_be_bytes());
+        buf[40..44].copy_from_slice(&self.rdev.specdata2.to_be_bytes());
+        buf[44..52].copy_from_slice(&self.fsid.to_be_bytes());
+        buf[52..60].copy_from_slice(&self.fileid.to_be_bytes());
+        buf[60..64].copy_from_slice(&self.atime.seconds.to_be_bytes());
+        buf[64..68].copy_from_slice(&self.atime.nseconds.to_be_bytes());
+        buf[68..72].copy_from_slice(&self.mtime.seconds.to_be_bytes());
+        buf[72..76].copy_from_slice(&self.mtime.nseconds.to_be_bytes());
+        buf[76..80].copy_from_slice(&self.ctime.seconds.to_be_bytes());
+        buf[80..84].copy_from_slice(&self.ctime.nseconds.to_be_bytes());
+        dest.write_all(&buf)
+    }
+    fn deserialize<R: Read>(&mut self, src: &mut R) -> std::io::Result<()> {
+        self.ftype.deserialize(src)?;
+        self.mode.deserialize(src)?;
+        self.nlink.deserialize(src)?;
+        self.uid.deserialize(src)?;
+        self.gid.deserialize(src)?;
+        self.size.deserialize(src)?;
+        self.used.deserialize(src)?;
+        self.rdev.deserialize(src)?;
+        self.fsid.deserialize(src)?;
+        self.fileid.deserialize(src)?;
+        self.atime.deserialize(src)?;
+        self.mtime.deserialize(src)?;
+        self.ctime.deserialize(src)?;
+        Ok(())
+    }
+}
 
 // Section 3.3.19. Procedure 19: FSINFO - Get static file system Information
 // The following constants are used in fsinfo to construct the bitmask 'properties',
@@ -558,3 +597,28 @@ xdr_struct!(symlinkdata3, symlink_attributes, symlink_data);
 pub fn get_root_mount_handle() -> Vec<u8> {
     vec![0]
 }
+
+#[allow(non_camel_case_types)]
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, FromPrimitive, ToPrimitive)]
+#[repr(u32)]
+pub enum stable_how {
+    #[default]
+    UNSTABLE = 0,
+    DATA_SYNC = 1,
+    FILE_SYNC = 2,
+}
+xdr_enum_serde!(stable_how);
+
+#[allow(non_camel_case_types)]
+#[derive(Debug, Default)]
+pub struct fsstat3 {
+    pub obj_attributes: post_op_attr,
+    pub tbytes: size3,
+    pub fbytes: size3,
+    pub abytes: size3,
+    pub tfiles: size3,
+    pub ffiles: size3,
+    pub afiles: size3,
+    pub invarsec: u32,
+}
+xdr_struct!(fsstat3, obj_attributes, tbytes, fbytes, abytes, tfiles, ffiles, afiles, invarsec);

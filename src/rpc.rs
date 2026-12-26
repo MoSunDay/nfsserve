@@ -88,7 +88,7 @@ pub enum auth_stat {
 xdr_enum_serde!(auth_stat);
 
 #[allow(non_camel_case_types)]
-#[derive(Copy, Clone, Debug, FromPrimitive, ToPrimitive)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, FromPrimitive, ToPrimitive)]
 #[repr(u32)]
 #[non_exhaustive]
 pub enum auth_flavor {
@@ -96,8 +96,19 @@ pub enum auth_flavor {
     AUTH_UNIX = 1,
     AUTH_SHORT = 2,
     AUTH_DES = 3, /* and more to be defined */
+    RPCSEC_GSS = 6,
+    AUTH_UNKNOWN = u32::MAX,
 }
-xdr_enum_serde!(auth_flavor);
+impl XDR for auth_flavor {
+    fn serialize<R: Write>(&self, dest: &mut R) -> std::io::Result<()> {
+        dest.write_u32::<byteorder::BigEndian>(*self as u32)
+    }
+    fn deserialize<R: Read>(&mut self, src: &mut R) -> std::io::Result<()> {
+        let v = src.read_u32::<byteorder::BigEndian>()?;
+        *self = FromPrimitive::from_u32(v).unwrap_or(auth_flavor::AUTH_UNKNOWN);
+        Ok(())
+    }
+}
 
 #[allow(non_camel_case_types)]
 #[derive(Clone, Debug, Default)]
@@ -199,6 +210,8 @@ impl XDR for rpc_body {
             let mut r = reply_body::default();
             r.deserialize(src)?;
             *self = rpc_body::REPLY(r);
+        } else {
+            return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "Invalid rpc_body discriminant"));
         }
         Ok(())
     }
@@ -307,6 +320,8 @@ impl XDR for reply_body {
             let mut r = rejected_reply::default();
             r.deserialize(src)?;
             *self = reply_body::MSG_DENIED(r);
+        } else {
+            return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "Invalid reply_body discriminant"));
         }
         Ok(())
     }
@@ -389,8 +404,10 @@ impl XDR for accept_body {
             *self = accept_body::PROG_MISMATCH(r);
         } else if c == 3 {
             *self = accept_body::PROC_UNAVAIL;
-        } else {
+        } else if c == 4 {
             *self = accept_body::GARBAGE_ARGS;
+        } else {
+            return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "Invalid accept_body discriminant"));
         }
         Ok(())
     }
@@ -415,7 +432,7 @@ pub enum rejected_reply {
 
 impl Default for rejected_reply {
     fn default() -> rejected_reply {
-        rejected_reply::RPC_MISMATCH(mismatch_info::default())
+        rejected_reply::RPC_MISMATCH(mismatch_info { low: 2, high: 2 })
     }
 }
 
@@ -444,6 +461,8 @@ impl XDR for rejected_reply {
             let mut r = auth_stat::default();
             r.deserialize(src)?;
             *self = rejected_reply::AUTH_ERROR(r);
+        } else {
+            return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "Invalid rejected_reply discriminant"));
         }
         Ok(())
     }
@@ -494,7 +513,15 @@ pub fn garbage_args_reply_message(xid: u32) -> rpc_msg {
 }
 
 pub fn rpc_vers_mismatch(xid: u32) -> rpc_msg {
-    let reply = reply_body::MSG_DENIED(rejected_reply::RPC_MISMATCH(mismatch_info::default()));
+    let reply = reply_body::MSG_DENIED(rejected_reply::RPC_MISMATCH(mismatch_info { low: 2, high: 2 }));
+    rpc_msg {
+        xid,
+        body: rpc_body::REPLY(reply),
+    }
+}
+
+pub fn auth_error_reply_message(xid: u32, stat: auth_stat) -> rpc_msg {
+    let reply = reply_body::MSG_DENIED(rejected_reply::AUTH_ERROR(stat));
     rpc_msg {
         xid,
         body: rpc_body::REPLY(reply),
@@ -510,4 +537,14 @@ pub fn make_success_reply(xid: u32) -> rpc_msg {
         xid,
         body: rpc_body::REPLY(reply),
     }
+}
+
+/// Fast-path single-write SunRPC MSG_ACCEPTED/SUCCESS reply header (24 fixed bytes).
+#[inline]
+pub fn write_success_reply_header<W: Write>(xid: u32, dest: &mut W) -> std::io::Result<()> {
+    let mut hdr = [0u8; 24];
+    hdr[0..4].copy_from_slice(&xid.to_be_bytes());
+    hdr[7] = 1; // REPLY = 1
+    // MSG_ACCEPTED = 0, AUTH_NULL = 0, verf_len = 0, SUCCESS = 0
+    dest.write_all(&hdr)
 }

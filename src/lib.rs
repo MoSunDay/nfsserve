@@ -3,7 +3,6 @@
 mod context;
 mod rpc;
 mod rpcwire;
-mod write_counter;
 pub mod xdr;
 
 mod mount;
@@ -17,6 +16,8 @@ mod nfs_handlers;
 
 #[cfg(not(target_os = "windows"))]
 pub mod fs_util;
+#[cfg(not(target_os = "windows"))]
+pub mod mirror_fs;
 
 pub mod tcp;
 mod transaction_tracker;
